@@ -1,0 +1,126 @@
+name: CI ve Windows Taşınabilir İkili Sürümü
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  python-pytorch-test:
+    name: PyTorch Trainer & GRW Parity Test (Ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Python 3.12 kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: PyTorch CPU tekerleğini kur
+        run: python -m pip install --upgrade pip && pip install --index-url https://download.pytorch.org/whl/cpu torch
+
+      - name: Trainer birim testlerini ve sızıntı kontrolünü çalıştır
+        run: python -m unittest discover -s trainer/tests -v
+
+      - name: Dataset ve GRW dışa aktarım duman testi
+        run: python -m trainer.train --verify-only
+
+  rust-windows-release:
+    name: Windows x64 Zero-Dep Rust Test, Clippy ve Release
+    runs-on: windows-latest
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Rust Stable araç zincirini ve Clippy bileşenini kur
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Birim testlerini ve PyTorch↔Rust parite kontrolünü çalıştır
+        run: cargo test --locked
+
+      - name: Clippy statik analizini çalıştır
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Optimize edilmiş Release ikilisini derle
+        run: cargo build --release --locked
+
+      - name: Release ikilisinde parite ve hız ölçümü çalıştır
+        run: |
+          .\target\release\guardrail-ml.exe verify model/parity_fixtures.json
+          .\target\release\guardrail-ml.exe bench --iters 5000
+
+      - name: Taşınabilir arşivi paketle
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item target/release/guardrail-ml.exe dist/guardrail-ml.exe
+          Copy-Item README.md dist/README.md
+          Copy-Item LICENSE dist/LICENSE
+          Compress-Archive -Path dist/* -DestinationPath guardrail-ml-windows-x64.zip -Force
+
+      - name: SHA-256 özetlerini hesapla
+        id: checksums
+        shell: pwsh
+        run: |
+          $exeHash = (Get-FileHash "target/release/guardrail-ml.exe" -Algorithm SHA256).Hash.ToUpperInvariant()
+          $zipHash = (Get-FileHash "guardrail-ml-windows-x64.zip" -Algorithm SHA256).Hash.ToUpperInvariant()
+          $content = "$exeHash  guardrail-ml.exe`n$zipHash  guardrail-ml-windows-x64.zip`n"
+          [System.IO.File]::WriteAllText((Join-Path $PWD "SHA256SUMS.txt"), $content, [System.Text.UTF8Encoding]::new($false))
+          "exe_sha256=$exeHash" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "zip_sha256=$zipHash" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Derleme Kanıtı (Build Provenance) oluştur
+        if: github.event_name != 'pull_request'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            target/release/guardrail-ml.exe
+            guardrail-ml-windows-x64.zip
+
+      - name: Derleme çıktılarını yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardrail-ml-windows-x64
+          path: |
+            target/release/guardrail-ml.exe
+            guardrail-ml-windows-x64.zip
+            SHA256SUMS.txt
+
+      - name: GitHub Sürümü (Release) oluştur veya güncelle
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v0.1.0' }}
+          name: "guardrail-ml ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v0.1.0' }} — PyTorch → Saf Rust Prompt Injection Sınıflandırıcı (Windows x64)"
+          body: |
+            ### guardrail-ml (Taşınabilir Windows x64)
+            - **PyTorch'ta Eğitildi, Sıfır Bağımlılıklı Saf Rust ile Çalışıyor:** `EN/TR/RU/DE` çok dilli prompt-injection tespiti (`#![forbid(unsafe_code)]`, `0` dış Rust crate).
+            - **Sayısal Eşlik Doğrulandı:** Gömülü `GRML` v1 ağırlıkları (`model/guardrail_mlp.grw`, `389.3 KiB`), PyTorch ↔ Rust arasında `max |logit_diff| < 1e-4` doğruluk şartıyla test edilmiştir.
+            - **Ekosistem:** [`guardrail-rs`](https://github.com/herkunftrlx/guardrail-rs) ve [`guardrail-evaluator`](https://github.com/herkunftrlx/guardrail-evaluator) ile birlikte çalışır.
+
+            | Dosya | SHA-256 |
+            |---|---|
+            | `guardrail-ml.exe` | `${{ steps.checksums.outputs.exe_sha256 }}` |
+            | `guardrail-ml-windows-x64.zip` | `${{ steps.checksums.outputs.zip_sha256 }}` |
+          files: |
+            target/release/guardrail-ml.exe
+            guardrail-ml-windows-x64.zip
+            SHA256SUMS.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

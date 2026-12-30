@@ -1,0 +1,25 @@
+[package]
+name = "guardrail-ml"
+version = "0.1.0"
+edition = "2024"
+authors = ["Deniz Ilgaz <herkunftrlx>"]
+description = "PyTorch-trained multilingual prompt-injection classifier with a zero-dependency pure-Rust inference engine."
+license = "MIT"
+repository = "https://github.com/herkunftrlx/guardrail-ml"
+
+[lib]
+name = "guardrail_ml"
+path = "src/lib.rs"
+
+[[bin]]
+name = "guardrail-ml"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = "z"
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

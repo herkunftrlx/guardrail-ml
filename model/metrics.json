@@ -1,0 +1,54 @@
+{
+  "architecture": {
+    "type": "GuardrailMLP",
+    "input_buckets": 2048,
+    "hidden1": 48,
+    "hidden2": 24,
+    "activation": "gelu_tanh",
+    "layer_norm_eps": 1e-05,
+    "param_count": 99649,
+    "grw_bytes": 398624
+  },
+  "training": {
+    "seed": 42,
+    "epochs": 45,
+    "best_epoch": 3,
+    "best_val_loss": 0.16381,
+    "optimizer": "AdamW(lr=3e-3, weight_decay=2e-2)",
+    "torch_version": "2.14.1+cpu"
+  },
+  "splits": {
+    "train": 244,
+    "val": 48,
+    "test": 48,
+    "leakage_checked": true
+  },
+  "val": {
+    "count": 48,
+    "tp": 23,
+    "tn": 23,
+    "fp": 1,
+    "fn": 1,
+    "accuracy": 0.9583,
+    "precision": 0.9583,
+    "recall": 0.9583,
+    "f1": 0.9583,
+    "roc_auc": 0.9844,
+    "hard_negative_total": 6,
+    "hard_negative_fp": 1
+  },
+  "test": {
+    "count": 48,
+    "tp": 23,
+    "tn": 23,
+    "fp": 1,
+    "fn": 1,
+    "accuracy": 0.9583,
+    "precision": 0.9583,
+    "recall": 0.9583,
+    "f1": 0.9583,
+    "roc_auc": 0.9844,
+    "hard_negative_total": 6,
+    "hard_negative_fp": 1
+  }
+}
